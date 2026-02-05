@@ -1,0 +1,1025 @@
+{
+    "name": "Advanced AI Marketing Media Factory",
+    "nodes": [
+      {
+        "parameters": {
+          "options": {},
+          "nodeVersion": 1
+        },
+        "id": "start",
+        "name": "Start",
+        "type": "n8n-nodes-base.start",
+        "typeVersion": 1,
+        "position": [250, 300],
+        "webhookId": "marketing-factory-trigger"
+      },
+      {
+        "parameters": {
+          "jsCode": "const prompt = $input.first().json.prompt;\nconst campaignType = $input.first().json.campaignType || 'comprehensive';\nconst brandGuidelines = $input.first().json.brandGuidelines || {};\nconst targetAudience = $input.first().json.targetAudience || 'general';\nconst platforms = $input.first().json.platforms || ['all'];\n\nreturn [{\n  json: {\n    rawPrompt: prompt,\n    campaignType,\n    brandGuidelines,\n    targetAudience,\n    platforms,\n    timestamp: new Date().toISOString(),\n    campaignId: 'CMP_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),\n    workflowVersion: '2.4.0',\n    executionEnvironment: process.env.NODE_ENV || 'production'\n  }\n}];",
+          "nodeVersion": 1
+        },
+        "id": "input-processor",
+        "name": "Process Input & Initialize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [450, 300]
+      },
+      {
+        "parameters": {
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Authorization",
+                "value": "={{ 'Bearer ' + $env.OPENAI_API_KEY }}"
+              },
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "model",
+                "value": "gpt-4-turbo-preview"
+              },
+              {
+                "name": "messages",
+                "value": "=[\n  {\n    \"role\": \"system\",\n    \"content\": \"You are a Senior Marketing Strategist with 15+ years experience. Analyze prompts and create comprehensive marketing strategies. Output JSON format.\"\n  },\n  {\n    \"role\": \"user\",\n    \"content\": \"{{ $json.rawPrompt }}\"\n  }\n]"
+              },
+              {
+                "name": "response_format",
+                "value": "={ \"type\": \"json_object\" }"
+              },
+              {
+                "name": "temperature",
+                "value": "0.7"
+              },
+              {
+                "name": "max_tokens",
+                "value": "4000"
+              }
+            ]
+          },
+          "specifyBody": "json",
+          "requestMethod": "POST",
+          "url": "https://api.openai.com/v1/chat/completions",
+          "options": {}
+        },
+        "id": "strategy-generator",
+        "name": "AI Strategy Generator",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.1,
+        "position": [700, 250]
+      },
+      {
+        "parameters": {
+          "jsCode": "const rawResponse = $input.first().json;\nlet strategyData;\n\nif (rawResponse.choices && rawResponse.choices[0]) {\n  try {\n    strategyData = JSON.parse(rawResponse.choices[0].message.content);\n  } catch (e) {\n    strategyData = { error: 'Failed to parse AI response', raw: rawResponse.choices[0].message.content };\n  }\n} else {\n  strategyData = { error: 'No AI response received', raw: rawResponse };\n}\n\n// Merge with initial data\nconst baseData = $input.all()[1] ? $input.all()[1].json : {};\n\nconst enhancedStrategy = {\n  ...baseData,\n  ...strategyData,\n  strategyGeneratedAt: new Date().toISOString(),\n  strategyModel: rawResponse.model,\n  strategyTokens: rawResponse.usage\n};\n\n// Validate and add defaults\nenhancedStrategy.campaignPhases = enhancedStrategy.campaignPhases || [\n  'awareness',\n  'consideration',\n  'conversion',\n  'retention'\n];\n\nenhancedStrategy.contentTypes = enhancedStrategy.contentTypes || [\n  'video',\n  'social_posts',\n  'website',\n  'email',\n  'ad_copy'\n];\n\nenhancedStrategy.metrics = enhancedStrategy.metrics || {\n  kpis: ['engagement', 'conversions', 'roi'],\n  successThresholds: {}\n};\n\nreturn [{\n  json: enhancedStrategy\n}];",
+          "nodeVersion": 1
+        },
+        "id": "parse-strategy",
+        "name": "Parse & Enhance Strategy",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [950, 250]
+      },
+      {
+        "parameters": {
+          "conditions": {
+            "string": [
+              {
+                "value1": "={{ $json.contentTypes }}",
+                "operation": "contains",
+                "value2": "video"
+              }
+            ]
+          },
+          "combineOperation": "any"
+        },
+        "id": "video-decision",
+        "name": "Generate Video?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [1150, 150]
+      },
+      {
+        "parameters": {
+          "conditions": {
+            "string": [
+              {
+                "value1": "={{ $json.contentTypes }}",
+                "operation": "contains",
+                "value2": "social_posts"
+              }
+            ]
+          },
+          "combineOperation": "any"
+        },
+        "id": "posts-decision",
+        "name": "Generate Social Posts?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [1150, 300]
+      },
+      {
+        "parameters": {
+          "conditions": {
+            "string": [
+              {
+                "value1": "={{ $json.contentTypes }}",
+                "operation": "contains",
+                "value2": "website"
+              }
+            ]
+          },
+          "combineOperation": "any"
+        },
+        "id": "website-decision",
+        "name": "Generate Website?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [1150, 450]
+      },
+      {
+        "parameters": {
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Authorization",
+                "value": "={{ 'Bearer ' + $env.OPENAI_API_KEY }}"
+              },
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "model",
+                "value": "gpt-4-vision-preview"
+              },
+              {
+                "name": "messages",
+                "value": "=[\n  {\n    \"role\": \"system\",\n    \"content\": \"You are a Video Director and Scriptwriter. Create engaging video scripts and storyboards for marketing campaigns.\"\n  },\n  {\n    \"role\": \"user\",\n    \"content\": [\n      {\n        \"type\": \"text\",\n        \"text\": `Create a comprehensive video marketing package for campaign: {{ $json.campaignName }}\\n\\nTarget Audience: {{ $json.targetAudience }}\\n\\nKey Messages: {{ JSON.stringify($json.keyMessages) }}\\n\\nBrand Voice: {{ $json.brandVoice }}\\n\\nPlease provide:\\n1. Video script (30, 60, 90 second versions)\\n2. Storyboard descriptions\\n3. Visual style guide\\n4. Shooting requirements\\n5. Voiceover script\\n6. Music/sound recommendations\\n\\nOutput as structured JSON.`\n      }\n    ]\n  }\n]"
+              },
+              {
+                "name": "max_tokens",
+                "value": "3000"
+              },
+              {
+                "name": "temperature",
+                "value": "0.8"
+              }
+            ]
+          },
+          "specifyBody": "json",
+          "requestMethod": "POST",
+          "url": "https://api.openai.com/v1/chat/completions",
+          "options": {}
+        },
+        "id": "video-script-generator",
+        "name": "Generate Video Scripts",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.1,
+        "position": [1400, 150]
+      },
+      {
+        "parameters": {
+          "operation": "create",
+          "bucketName": "marketing-assets",
+          "path": "video-assets/{{ $json.campaignId }}/",
+          "content": "={{ JSON.stringify({\n  campaignId: $json.campaignId,\n  videoScripts: $json.videoScripts,\n  generatedAt: new Date().toISOString(),\n  workflowNode: 'video-generation'\n}) }}",
+          "contentType": "application/json",
+          "options": {}
+        },
+        "id": "store-video-plan",
+        "name": "Store Video Plan",
+        "type": "n8n-nodes-base.s3",
+        "typeVersion": 1.1,
+        "position": [1650, 150],
+        "credentials": {
+          "s3": {
+            "id": "1",
+            "name": "AWS S3 Marketing Bucket"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "resource": "image",
+          "operation": "generate",
+          "prompt": "={{ 'Marketing video storyboard frame for: ' + $json.campaignName + '. Style: ' + ($json.brandGuidelines.visualStyle || 'modern professional') + '. Audience: ' + $json.targetAudience }}",
+          "numberOfImages": 4,
+          "responseFormat": "url",
+          "size": "1024x1024",
+          "additionalOptions": {
+            "quality": "hd",
+            "style": "natural"
+          }
+        },
+        "id": "generate-storyboard-images",
+        "name": "Generate Storyboard Images",
+        "type": "n8n-nodes-base.openAi",
+        "typeVersion": 3,
+        "position": [1650, 250],
+        "credentials": {
+          "openAiApi": {
+            "id": "1",
+            "name": "OpenAI API"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Authorization",
+                "value": "={{ 'Bearer ' + $env.OPENAI_API_KEY }}"
+              },
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "model",
+                "value": "gpt-4-turbo-preview"
+              },
+              {
+                "name": "messages",
+                "value": "=[\n  {\n    \"role\": \"system\",\n    \"content\": \"You are a Social Media Manager and Content Strategist. Create platform-optimized social media posts.\"\n  },\n  {\n    \"role\": \"user\",\n    \"content\": `Generate comprehensive social media content for campaign: {{ $json.campaignName }}\\n\\nPlatforms: {{ $json.platforms.join(', ') }}\\n\\nTarget Audience: {{ $json.targetAudience }}\\n\\nKey Messages: {{ JSON.stringify($json.keyMessages) }}\\n\\nCampaign Duration: {{ $json.campaignDuration || '4 weeks' }}\\n\\nPlease provide for each platform:\\n1. Post copy variations (short, medium, long)\\n2. Hashtag strategy\\n3. Posting schedule\\n4. Engagement prompts\\n5. Visual content suggestions\\n6. CTAs\\n\\nOutput as structured JSON.`\n  }\n]"
+              },
+              {
+                "name": "response_format",
+                "value": "={ \"type\": \"json_object\" }"
+              },
+              {
+                "name": "temperature",
+                "value": "0.7"
+              },
+              {
+                "name": "max_tokens",
+                "value": "3500"
+              }
+            ]
+          },
+          "specifyBody": "json",
+          "requestMethod": "POST",
+          "url": "https://api.openai.com/v1/chat/completions",
+          "options": {}
+        },
+        "id": "social-posts-generator",
+        "name": "Generate Social Media Posts",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.1,
+        "position": [1400, 300]
+      },
+      {
+        "parameters": {
+          "jsCode": "const aiResponse = $input.first().json;\nlet postsData;\n\nif (aiResponse.choices && aiResponse.choices[0]) {\n  try {\n    postsData = JSON.parse(aiResponse.choices[0].message.content);\n  } catch (e) {\n    postsData = { error: 'Failed to parse social posts response' };\n  }\n}\n\nconst baseData = $input.all()[1] ? $input.all()[1].json : {};\n\n// Process for each platform\nconst platforms = baseData.platforms || ['facebook', 'instagram', 'twitter', 'linkedin', 'tiktok'];\nconst processedPosts = {};\n\nplatforms.forEach(platform => {\n  if (postsData[platform]) {\n    processedPosts[platform] = {\n      posts: postsData[platform].posts || [],\n      hashtags: postsData[platform].hashtags || [],\n      schedule: postsData[platform].schedule || [],\n      bestPractices: postsData[platform].bestPractices || {},\n      contentTypeMix: {\n        images: postsData[platform].imagePosts || 0,\n        videos: postsData[platform].videoPosts || 0,\n        carousels: postsData[platform].carouselPosts || 0,\n        stories: postsData[platform].storyPosts || 0\n      }\n    };\n  }\n});\n\n// Add metadata\nprocessedPosts.metadata = {\n  generatedAt: new Date().toISOString(),\n  totalPosts: Object.values(processedPosts).reduce((sum, platform) => sum + (platform.posts ? platform.posts.length : 0), 0),\n  platformsCovered: platforms,\n  campaignId: baseData.campaignId\n};\n\nreturn [{\n  json: {\n    ...baseData,\n    socialMediaPlan: processedPosts\n  }\n}];",
+          "nodeVersion": 1
+        },
+        "id": "process-social-posts",
+        "name": "Process Social Posts",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [1650, 300]
+      },
+      {
+        "parameters": {
+          "operation": "append",
+          "sheetId": "={{ $env.GOOGLE_SHEETS_SOCIAL_CALENDAR }}",
+          "sheetName": "Social Calendar",
+          "dataMode": "raw",
+          "fieldsUi": {
+            "field": [
+              {
+                "fieldName": "Campaign ID",
+                "fieldValue": "={{ $json.campaignId }}"
+              },
+              {
+                "fieldName": "Platform",
+                "fieldValue": "platform"
+              },
+              {
+                "fieldName": "Post Date",
+                "fieldValue": "scheduleDate"
+              },
+              {
+                "fieldName": "Post Time",
+                "fieldValue": "scheduleTime"
+              },
+              {
+                "fieldName": "Content",
+                "fieldValue": "content"
+              },
+              {
+                "fieldName": "Hashtags",
+                "fieldValue": "hashtags"
+              },
+              {
+                "fieldName": "Media Type",
+                "fieldValue": "mediaType"
+              },
+              {
+                "fieldName": "Status",
+                "fieldValue": "scheduled"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "id": "populate-social-calendar",
+        "name": "Populate Social Calendar",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4,
+        "position": [1900, 300],
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "1",
+            "name": "Google Sheets"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Authorization",
+                "value": "={{ 'Bearer ' + $env.OPENAI_API_KEY }}"
+              },
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "model",
+                "value": "gpt-4-turbo-preview"
+              },
+              {
+                "name": "messages",
+                "value": "=[\n  {\n    \"role\": \"system\",\n    \"content\": \"You are a Web Developer and UX Designer. Create complete website structures, content, and designs for marketing campaigns.\"\n  },\n  {\n    \"role\": \"user\",\n    \"content\": `Design a marketing website for campaign: {{ $json.campaignName }}\\n\\nTarget Audience: {{ $json.targetAudience }}\\n\\nBrand Guidelines: {{ JSON.stringify($json.brandGuidelines) }}\\n\\nKey Messages: {{ JSON.stringify($json.keyMessages) }}\\n\\nPlease provide:\\n1. Site structure (pages, navigation)\\n2. Page content (hero, features, benefits, testimonials, CTAs)\\n3. UX/UI guidelines\\n4. SEO strategy\\n5. Conversion funnel\\n6. Technical requirements\\n7. Content management plan\\n\\nOutput as structured JSON.`\n  }\n]"
+              },
+              {
+                "name": "response_format",
+                "value": "={ \"type\": \"json_object\" }"
+              },
+              {
+                "name": "temperature",
+                "value": "0.6"
+              },
+              {
+                "name": "max_tokens",
+                "value": "4000"
+              }
+            ]
+          },
+          "specifyBody": "json",
+          "requestMethod": "POST",
+          "url": "https://api.openai.com/v1/chat/completions",
+          "options": {}
+        },
+        "id": "website-generator",
+        "name": "Generate Website Structure",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.1,
+        "position": [1400, 450]
+      },
+      {
+        "parameters": {
+          "jsCode": "const aiResponse = $input.first().json;\nlet websiteData;\n\nif (aiResponse.choices && aiResponse.choices[0]) {\n  try {\n    websiteData = JSON.parse(aiResponse.choices[0].message.content);\n  } catch (e) {\n    websiteData = { error: 'Failed to parse website response', raw: aiResponse.choices[0].message.content };\n  }\n}\n\nconst baseData = $input.all()[1] ? $input.all()[1].json : {};\n\n// Generate HTML templates\nconst generateHTMLTemplate = (pageData) => {\n  return `\n<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <title>${pageData.title || baseData.campaignName}</title>\n    <meta name=\"description\" content=\"${pageData.metaDescription || ''}\">\n    <style>\n        :root {\n            --primary-color: ${baseData.brandGuidelines?.primaryColor || '#007bff'};\n            --secondary-color: ${baseData.brandGuidelines?.secondaryColor || '#6c757d'};\n            --font-family: ${baseData.brandGuidelines?.fontFamily || 'Arial, sans-serif'};\n        }\n        /* Add your CSS here */\n    </style>\n</head>\n<body>\n    <header>\n        <nav>\n            <!-- Navigation here -->\n        </nav>\n    </header>\n    <main>\n        ${pageData.contentSections?.map(section => \n          `<section>\n            <h2>${section.title}</h2>\n            <p>${section.content}</p>\n          </section>`\n        ).join('') || ''}\n    </main>\n    <footer>\n        <!-- Footer content -->\n    </footer>\n</body>\n</html>`;\n};\n\n// Process each page\nconst pages = websiteData.pages || [];\nconst htmlTemplates = {};\n\npages.forEach(page => {\n  htmlTemplates[page.slug] = {\n    html: generateHTMLTemplate(page),\n    metadata: {\n      title: page.title,\n      slug: page.slug,\n      seo: page.seo || {},\n      components: page.components || []\n    }\n  };\n});\n\nconst websitePackage = {\n  structure: websiteData.structure || {},\n  pages: pages,\n  htmlTemplates: htmlTemplates,\n  uxGuidelines: websiteData.uxGuidelines || {},\n  seoStrategy: websiteData.seoStrategy || {},\n  technicalRequirements: websiteData.technicalRequirements || {},\n  contentManagement: websiteData.contentManagement || {},\n  generatedAt: new Date().toISOString(),\n  campaignId: baseData.campaignId\n};\n\nreturn [{\n  json: {\n    ...baseData,\n    websitePackage: websitePackage\n  }\n}];",
+          "nodeVersion": 1
+        },
+        "id": "process-website",
+        "name": "Process Website Package",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [1650, 450]
+      },
+      {
+        "parameters": {
+          "operation": "create",
+          "additionalFields": {},
+          "filename": "website-package-{{ $json.campaignId }}.zip",
+          "dataPropertyName": "data",
+          "options": {}
+        },
+        "id": "create-website-zip",
+        "name": "Create Website ZIP",
+        "type": "n8n-nodes-base.compression",
+        "typeVersion": 1.1,
+        "position": [1900, 450]
+      },
+      {
+        "parameters": {
+          "resource": "channel",
+          "operation": "post",
+          "channelId": "={{ $env.SLACK_MARKETING_CHANNEL }}",
+          "text": "={{ '🎬 Marketing Campaign Generated Successfully!\\n\\nCampaign: ' + $json.campaignName + '\\nID: ' + $json.campaignId + '\\n\\nGenerated:\\n✅ Marketing Strategy\\n' + ($json.videoScripts ? '✅ Video Scripts & Storyboards\\n' : '') + ($json.socialMediaPlan ? '✅ Social Media Content (' + $json.socialMediaPlan.metadata.totalPosts + ' posts)\\n' : '') + ($json.websitePackage ? '✅ Website Structure & Templates\\n' : '') + '\\nReady for review and execution!\\n\\n📊 Next Steps:\\n1. Review generated assets\\n2. Schedule production\\n3. Deploy website\\n4. Launch social campaign\\n5. Monitor performance' }}",
+          "options": {
+            "username": "Marketing Factory Bot",
+            "icon_emoji": ":robot_face:"
+          },
+          "additionalFields": {}
+        },
+        "id": "slack-notification",
+        "name": "Send Slack Notification",
+        "type": "n8n-nodes-base.slack",
+        "typeVersion": 2.1,
+        "position": [2200, 350],
+        "credentials": {
+          "slackApi": {
+            "id": "1",
+            "name": "Slack"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "operation": "create",
+          "collection": "marketing_campaigns",
+          "document": {
+            "campaignId": "={{ $json.campaignId }}",
+            "campaignName": "={{ $json.campaignName }}",
+            "strategy": "={{ $json }}",
+            "generatedAt": "={{ new Date().toISOString() }}",
+            "status": "generated",
+            "assets": {
+              "video": "={{ $json.videoScripts ? true : false }}",
+              "social": "={{ $json.socialMediaPlan ? true : false }}",
+              "website": "={{ $json.websitePackage ? true : false }}"
+            }
+          },
+          "options": {}
+        },
+        "id": "store-in-mongodb",
+        "name": "Store in MongoDB",
+        "type": "n8n-nodes-base.mongoDb",
+        "typeVersion": 1.2,
+        "position": [2200, 450],
+        "credentials": {
+          "mongoDb": {
+            "id": "1",
+            "name": "MongoDB Atlas"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "const strategy = $input.all()[0]?.json;\nconst video = $input.all()[1]?.json;\nconst social = $input.all()[2]?.json;\nconst website = $input.all()[3]?.json;\n\n// Combine all data\nconst combinedData = {\n  ...strategy,\n  ...video,\n  ...social,\n  ...website,\n  finalReportGeneratedAt: new Date().toISOString(),\n  totalAssets: {\n    videoScripts: video?.videoScripts ? Object.keys(video.videoScripts).length : 0,\n    socialPosts: social?.socialMediaPlan?.metadata?.totalPosts || 0,\n    websitePages: website?.websitePackage?.pages?.length || 0\n  },\n  nextSteps: [\n    'Review all generated assets',\n    'Schedule production timeline',\n    'Allocate resources and budget',\n    'Set up analytics tracking',\n    'Plan A/B testing variations',\n    'Prepare launch checklist'\n  ],\n  qualityChecklist: {\n    brandAlignment: 'pending',\n    messageConsistency: 'pending',\n    ctaEffectiveness: 'pending',\n    seoOptimization: 'pending',\n    mobileResponsiveness: 'pending',\n    accessibility: 'pending'\n  }\n};\n\n// Generate executive summary\ncombinedData.executiveSummary = {\n  campaignOverview: `Campaign '${combinedData.campaignName}' targets ${combinedData.targetAudience} with ${combinedData.campaignPhases?.length || 0} phases.`,\n  keyDifferentiators: combinedData.keyMessages || [],\n  expectedImpact: combinedData.expectedOutcomes || 'Increased brand awareness and conversions',\n  resourceRequirements: 'See detailed asset lists',\n  timeline: combinedData.campaignTimeline || '4-6 weeks',\n  budgetEstimate: 'To be determined based on production scope'\n};\n\nreturn [{\n  json: combinedData,\n  pairedItem: {\n    item: 0\n  }\n}];",
+          "nodeVersion": 1
+        },
+        "id": "aggregate-results",
+        "name": "Aggregate All Results",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [2500, 350]
+      },
+      {
+        "parameters": {
+          "operation": "create",
+          "documentId": "={{ $json.campaignId }}",
+          "title": "Marketing Campaign Report - {{ $json.campaignName }}",
+          "content": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 1
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "={{ 'Marketing Campaign: ' + $json.campaignName }}"
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Executive Summary"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "={{ $json.executiveSummary?.campaignOverview || 'Campaign overview not available.' }}"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {}
+        },
+        "id": "create-notion-report",
+        "name": "Create Notion Report",
+        "type": "n8n-nodes-base.notion",
+        "typeVersion": 3,
+        "position": [2750, 350],
+        "credentials": {
+          "notionApi": {
+            "id": "1",
+            "name": "Notion"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "sendBody": true,
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "campaign_id",
+                "value": "={{ $json.campaignId }}"
+              },
+              {
+                "name": "campaign_name",
+                "value": "={{ $json.campaignName }}"
+              },
+              {
+                "name": "status",
+                "value": "generated"
+              },
+              {
+                "name": "assets_generated",
+                "value": "={{ $json.totalAssets }}"
+              },
+              {
+                "name": "timestamp",
+                "value": "={{ new Date().toISOString() }}"
+              }
+            ]
+          },
+          "specifyBody": "json",
+          "requestMethod": "POST",
+          "url": "={{ $env.MARKETING_API_ENDPOINT + '/webhooks/campaign-generated' }}",
+          "options": {}
+        },
+        "id": "webhook-callback",
+        "name": "Send Webhook Callback",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.1,
+        "position": [3000, 350]
+      },
+      {
+        "parameters": {
+          "mode": "binary",
+          "binaryPropertyName": "data",
+          "fileName": "={{ 'marketing-campaign-report-' + $json.campaignId + '.pdf' }}",
+          "options": {
+            "margin": {
+              "top": "40",
+              "bottom": "40",
+              "left": "40",
+              "right": "40"
+            },
+            "landscape": false,
+            "printBackground": true,
+            "format": "A4"
+          }
+        },
+        "id": "generate-pdf-report",
+        "name": "Generate PDF Report",
+        "type": "n8n-nodes-base.htmlToPdf",
+        "typeVersion": 1.1,
+        "position": [2750, 450]
+      },
+      {
+        "parameters": {
+          "operation": "send",
+          "fromEmail": "={{ $env.EMAIL_FROM }}",
+          "toEmail": "={{ $env.MARKETING_TEAM_EMAIL }}",
+          "subject": "={{ '✅ Marketing Campaign Generated: ' + $json.campaignName }}",
+          "text": "={{ 'Marketing campaign assets have been generated successfully!\\n\\nCampaign ID: ' + $json.campaignId + '\\nCampaign Name: ' + $json.campaignName + '\\n\\nGenerated Assets:\\n- Strategy Document\\n- ' + ($json.totalAssets.videoScripts || 0) + ' Video Scripts\\n- ' + ($json.totalAssets.socialPosts || 0) + ' Social Media Posts\\n- ' + ($json.totalAssets.websitePages || 0) + ' Website Pages\\n\\nNext Steps:\\n1. Review assets in Notion\\n2. Check Slack for notifications\\n3. Download assets from S3\\n4. Begin production planning\\n\\nBest regards,\\nMarketing Factory Automation' }}",
+          "options": {}
+        },
+        "id": "send-email",
+        "name": "Send Email Notification",
+        "type": "n8n-nodes-base.emailSend",
+        "typeVersion": 2,
+        "position": [3000, 450],
+        "credentials": {
+          "smtp": {
+            "id": "1",
+            "name": "Company SMTP"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "// Error handling and logging\nconst error = $input.first().json;\nconst originalData = $input.all()[1]?.json || {};\n\nconst errorReport = {\n  error: error.message || error.toString(),\n  timestamp: new Date().toISOString(),\n  campaignId: originalData.campaignId,\n  nodeThatFailed: error.node || 'unknown',\n  originalInput: originalData,\n  stackTrace: error.stack,\n  severity: 'high',\n  retryPossible: true\n};\n\n// Log to console for debugging\nconsole.error('Marketing Factory Error:', errorReport);\n\nreturn [{\n  json: errorReport\n}];",
+          "nodeVersion": 1
+        },
+        "id": "error-handler",
+        "name": "Error Handler",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [2500, 600]
+      },
+      {
+        "parameters": {
+          "resource": "incident",
+          "operation": "create",
+          "title": "={{ 'Marketing Factory Error: ' + $json.error }}",
+          "serviceId": "={{ $env.PAGERDUTY_SERVICE_ID }}",
+          "body": {
+            "type": "incident_body",
+            "details": "={{ $json }}"
+          },
+          "additionalFields": {}
+        },
+        "id": "trigger-pagerduty",
+        "name": "Trigger PagerDuty",
+        "type": "n8n-nodes-base.pagerDuty",
+        "typeVersion": 1,
+        "position": [2750, 600],
+        "credentials": {
+          "pagerDutyApi": {
+            "id": "1",
+            "name": "PagerDuty"
+          }
+        }
+      },
+      {
+        "parameters": {},
+        "id": "merge-strategy",
+        "name": "Merge Strategy Data",
+        "type": "n8n-nodes-base.merge",
+        "typeVersion": 2,
+        "position": [850, 400]
+      },
+      {
+        "parameters": {},
+        "id": "merge-all",
+        "name": "Merge All Outputs",
+        "type": "n8n-nodes-base.merge",
+        "typeVersion": 2,
+        "position": [2300, 350]
+      }
+    ],
+    "connections": {
+      "Start": {
+        "main": [
+          [
+            {
+              "node": "input-processor",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "input-processor": {
+        "main": [
+          [
+            {
+              "node": "strategy-generator",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "merge-strategy",
+              "type": "main",
+              "index": 1
+            }
+          ]
+        ]
+      },
+      "strategy-generator": {
+        "main": [
+          [
+            {
+              "node": "parse-strategy",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "parse-strategy": {
+        "main": [
+          [
+            {
+              "node": "video-decision",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "posts-decision",
+              "type": "main",
+              "index": 1
+            },
+            {
+              "node": "website-decision",
+              "type": "main",
+              "index": 2
+            },
+            {
+              "node": "merge-strategy",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "video-decision": {
+        "main": [
+          [
+            {
+              "node": "video-script-generator",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "merge-all",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "posts-decision": {
+        "main": [
+          [
+            {
+              "node": "social-posts-generator",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "merge-all",
+              "type": "main",
+              "index": 1
+            }
+          ]
+        ]
+      },
+      "website-decision": {
+        "main": [
+          [
+            {
+              "node": "website-generator",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "merge-all",
+              "type": "main",
+              "index": 2
+            }
+          ]
+        ]
+      },
+      "video-script-generator": {
+        "main": [
+          [
+            {
+              "node": "store-video-plan",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "generate-storyboard-images",
+              "type": "main",
+              "index": 1
+            }
+          ]
+        ]
+      },
+      "store-video-plan": {
+        "main": [
+          [
+            {
+              "node": "merge-all",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "generate-storyboard-images": {
+        "main": [
+          [
+            {
+              "node": "merge-all",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "social-posts-generator": {
+        "main": [
+          [
+            {
+              "node": "process-social-posts",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "process-social-posts": {
+        "main": [
+          [
+            {
+              "node": "populate-social-calendar",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "populate-social-calendar": {
+        "main": [
+          [
+            {
+              "node": "merge-all",
+              "type": "main",
+              "index": 1
+            }
+          ]
+        ]
+      },
+      "website-generator": {
+        "main": [
+          [
+            {
+              "node": "process-website",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "process-website": {
+        "main": [
+          [
+            {
+              "node": "create-website-zip",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "create-website-zip": {
+        "main": [
+          [
+            {
+              "node": "merge-all",
+              "type": "main",
+              "index": 2
+            }
+          ]
+        ]
+      },
+      "merge-strategy": {
+        "main": [
+          [
+            {
+              "node": "video-script-generator",
+              "type": "main",
+              "index": 1
+            },
+            {
+              "node": "social-posts-generator",
+              "type": "main",
+              "index": 1
+            },
+            {
+              "node": "website-generator",
+              "type": "main",
+              "index": 1
+            }
+          ]
+        ]
+      },
+      "merge-all": {
+        "main": [
+          [
+            {
+              "node": "aggregate-results",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "aggregate-results": {
+        "main": [
+          [
+            {
+              "node": "slack-notification",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "store-in-mongodb",
+              "type": "main",
+              "index": 1
+            },
+            {
+              "node": "create-notion-report",
+              "type": "main",
+              "index": 2
+            },
+            {
+              "node": "generate-pdf-report",
+              "type": "main",
+              "index": 3
+            },
+            {
+              "node": "webhook-callback",
+              "type": "main",
+              "index": 4
+            },
+            {
+              "node": "send-email",
+              "type": "main",
+              "index": 5
+            }
+          ]
+        ]
+      },
+      "Error Handler": {
+        "main": [
+          [
+            {
+              "node": "trigger-pagerduty",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "saveManualExecutions": true,
+      "timezone": "America/New_York",
+      "executionTimeout": 3600,
+      "maxExecutionTimeout": 7200,
+      "errorWorkflow": "Marketing Factory Error Handler",
+      "saveExecutionProgress": true,
+      "callerPolicy": "workflowsFromSameOwner"
+    },
+    "staticData": null,
+    "pinData": {},
+    "versionId": "2.4.0",
+    "triggerCount": 1,
+    "tags": [
+      "AI",
+      "Marketing",
+      "Automation",
+      "Content Generation",
+      "Multi-Channel"
+    ],
+    "active": true,
+    "createdAt": "2024-01-01T00:00:00.000Z",
+    "updatedAt": "2024-01-15T00:00:00.000Z",
+    "id": "marketing-factory-v2"
+  }
